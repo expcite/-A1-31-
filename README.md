@@ -1,50 +1,59 @@
-# EdgeHybrid 软件源码
+# EdgeHybrid 园区边缘设备混合安全通信
 
-本轮交付版本为 `interactive-v1.8.0-phone28`，默认保留纯电脑演示，另提供可选 Android 实机验证终端；沿用 Go 1.27.2 和固定模块依赖。源码中嵌入的历史数据仅对本机环境路径作文本脱敏，历史测量值不改写。
+2026 年全国密码技术竞赛 A1-31 软件设计作品，版本 [interactive-v1.8.0-phone28](VERSION)。
 
-## 构建与测试
+EdgeHybrid 在网关与边缘设备之间建立安全通道，用于上报温度和调整采样间隔。设备与网关通过 SM2 双向认证，混合模式结合 SM2 与 ML-KEM-768 建立密钥，业务记录由 SM4-GCM 保护。工作台可以连接 20 台模拟设备，也可以单独接入一台 Android 手机。
 
-需要本机 Go 及模块缓存；依赖版本由 go.mod/go.sum 固定。推荐设置 GOTOOLCHAIN=local、GOPROXY=off，避免在复核时自动换工具链或下载模块。
+[作品设计报告 PDF](report/作品设计报告.pdf) · [手机演示视频](demo/IMG_1445.MP4) · [实机记录与测试](verification/phone_v28/README.md) · [手机部署](docs/PHONE_DEMO.md)
+
+## 从一次控制操作看系统如何工作
+
+网关把控制指令写入连接后，设备可能还没有处理它。手机先更新定时器，再通过安全通道返回回执。网关核对设备、当前会话、操作编号、应用结果和实际生效值，核对通过后才显示确认。超时的操作保留为未确认，符合条件的迟到回执会单独标记。
+
+[网关日志](verification/phone_v28/clean_deployment/gateway_events_snapshot.jsonl)中的事件 21、23、24 分别记录了同一操作的排队、写出和确认。手机另行调度手电筒提示，实际亮灯可在[视频第 48 秒附近](demo/README.md)查看。
+
+## 报告阅读顺序
+
+页码按 PDF 文件顺序计算，封面计第 1 页。报告沿用 2026 年 10 月 21 日提交的 54 页版本。
+
+| 关注的问题 | PDF 页码 | 对应材料 |
+| --- | --- | --- |
+| 赛题要求与设计选择 | 5–10 | [题目要求与实现映射](docs/REQUIREMENTS.md) |
+| 身份认证和混合建钥 | 14–18 | [握手实现](internal/handshake/) |
+| 遥测验收与控制回执 | 19 | [设备处理](internal/app/messages.go) · [网关核验](internal/live/dispatch.go) |
+| 性能指标及测量范围 | 28–40 | [历史验收记录](verification/submission_v26/) |
+| 手机实机验证 | 43–45 | [截图、日志和录像说明](verification/phone_v28/README.md) |
+| 结论与后续工作 | 48 | [可编辑报告](report/作品设计报告_可编辑.html) · [引用映射](report/REFERENCE_MAP_v17.json) |
+
+正式性能样本来自历史批次。手机联调用于检查跨设备通信、温度上报和间隔控制，不能用来推算手机吞吐量或 20 台实体设备的性能。历史原始实验随竞赛支撑包的 `baseline_v26.zip` 交付。
+
+## 本地测试与构建
+
+以下命令在仓库根目录的 Windows PowerShell 中运行。复核环境使用 Go 1.27.2 和 Python 3.12。依赖见 [go.mod](go.mod) 和 [go.sum](go.sum)。首次使用先运行 `go mod download` 准备依赖。已备好缓存时，可按下面的方式离线运行。
 
 ```powershell
-go test ./... -count=1
-python -X utf8 -B scripts/backend_build.py --out <不存在的输出目录> --evidence <不存在的构建日志目录> --version interactive-v1.8.0-phone28
+$env:GOTOOLCHAIN = 'local'
+$env:GOPROXY = 'off'
+go test -mod=readonly ./... -count=1
 ```
 
-构建脚本从 PATH 查找 Go，或使用环境变量 GO 指定可执行文件；没有某个开发工具专有目录的依赖。其余历史采集脚本可能需要按各脚本参数指定本机路径，当前交付入口及版本以包根 README 和 runtime/build_info.json 为准。
+只检查控制确认流程，可使用[四项定向测试](verification/phone_v28/README.md#控制确认测试)。构建电脑端程序时，请指定两个尚不存在的目录。以下命令把程序与构建记录分开放在仓库外。
 
-原题、协议、威胁模型和接口说明在 docs/。密码原语、握手、记录和业务实现在 internal/，运行入口在 cmd/。完整历史实验和原始测量随竞赛支撑材料的 baseline_v26.zip 交付；仓库提供源码、报告及对应验收摘要。
+```powershell
+python -X utf8 -B scripts/backend_build.py --out ../EdgeHybrid-PC --evidence ../EdgeHybrid-PC-logs --version interactive-v1.8.0-phone28
+```
 
-## 详情界面
+构建脚本从 PATH 查找 Go，也可通过环境变量 `GO` 指定。输出包括 `EdgeHybridInteractive.exe`、`build_info.json` 和源码清单。要生成含首次配对工具的完整手机部署包，请按[Android 部署说明](docs/PHONE_DEMO.md)操作。
 
-右侧抽屉采用中文摘要、容量卡片和操作时间线；关联编号与公开原始记录按需展开。缺失值、合法零值和状态过期分别显示，刷新保留展开状态。布局沿用工作台的颜色、卡片和明暗主题。
+工作台详情页展示设备容量、操作时间线和过期状态。安装 Node.js 后可单独检查页面的数据展示逻辑。
 
-可用 Node 运行 scripts/detail_presenter_test.mjs --assets internal/console/assets，检查缺失值、容量上限、零值、过期状态及操作进度的展示规则。
+```powershell
+node scripts/detail_presenter_test.mjs --assets internal/console/assets
+```
 
-## GitHub 当前提交
+## 目录与使用范围
 
-历史正式性能材料对应v26及interactive-v1.6.3-ui24。本轮手机功能、构建和独立部署验收分别记录，不把旧性能值改标为新程序实测。
-
-- [最新作品设计报告](report/作品设计报告.pdf)
-- [可编辑报告](report/作品设计报告_可编辑.html)
-- [上传范围与验证说明](GITHUB_UPLOAD.md)
-- [历史验收记录](verification/submission_v26/)
-
-源码位于本仓库根目录。运行程序和完整实验原件随本地支撑材料ZIP交付；本仓库保留对应身份和验收摘要。Git文本文件统一LF换行，原构建源码清单仅标识本地交付原件，不能直接冒充本仓库的新构建记录。旧版本可在Git历史中查阅。
-
-## 可选手机实机入口
-
-[手机端部署与验收](docs/PHONE_DEMO.md)说明依赖安装、生成独立配对、首次完整部署和录像步骤。构建完整公开软件包使用`scripts/build_phone_release.py`；公开包没有预置私钥，使用者首次部署时生成。独立目录验收已通过，演示视频与四幅报告实机图已补齐，见[视频说明](demo/README.md)和[补充核对记录](verification/phone_v28/media_completion/)。
-
-## 代码公开与演示材料
-
-源码已公开至[GitHub仓库](https://github.com/expcite/-A1-31-)。保持现有[授权声明](LICENSE.txt)，未新增开源许可证。
-
-- [手机实机演示视频](demo/IMG_1445.MP4)：约51.72秒，约第48秒可见手电筒亮起后熄灭。公开副本去除拍摄元数据。
-- [视频说明与公开副本哈希](demo/README.md)。
-- [四幅报告实机图及原始核验记录](verification/phone_v28/media_completion/)。
-- 当前报告54页，补充温度上报、控制确认、Android日志与手电筒亮灯实况及仓库入口。
-
-本次仅补充文档与媒体，通信实现、已验收二进制和历史测量值不变。交付包source/与源码ZIP保留构建输入快照；最新使用说明见本仓库及交付包根README。旧验收文件保留其当时状态，当前视频状态见MEDIA_COMPLETION.json。
-
-2026年10月21日提交版本：报告54页，修正图号、SM2标准著录和测试结果重复表述；34处引用摘录及小节标题与当前正文对应。
+- [cmd](cmd/) 包含程序入口。[internal](internal/) 包含通信实现、网关、设备和工作台。
+- [docs](docs/) 包含[工作台架构](docs/INTERACTIVE_ARCHITECTURE.md)、[本机 API](docs/INTERACTIVE_API.md) 和部署说明。[scripts](scripts/) 包含构建与验证脚本。
+- [交付说明](GITHUB_UPLOAD.md)记录发布范围与构建差异。仓库保留源码、报告和验证资料，运行程序随竞赛支撑包交付。请勿提交本机生成的配对包、私钥或登录凭据。
+- 源码使用范围见[授权声明](LICENSE.txt)和[第三方组件声明](THIRD_PARTY_NOTICES.md)。
